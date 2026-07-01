@@ -1,0 +1,19 @@
+[package]
+name = "mmidecy-desktop"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Native desktop shell for the mmidecy IDE."
+
+[[bin]]
+name = "mmidecy"
+path = "src/main.rs"
+
+[dependencies]
+eframe.workspace = true
+mmidecy-core = { path = "../mmidecy-core" }
+rfd.workspace = true
+serde_json.workspace = true

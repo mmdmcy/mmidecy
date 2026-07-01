@@ -1,0 +1,39 @@
+/target/
+/.mmidecy-runs/
+
+# Public-repo safety
+AGENTS.md
+.env
+.env.*
+!.env.example
+.codex/
+.claude/
+/private/
+/docs/private/
+/state/
+/uploads/
+/logs/
+*.log
+*.sqlite
+*.db
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Common dependency and cache directories
+node_modules/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
