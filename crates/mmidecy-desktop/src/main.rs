@@ -9,6 +9,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+const SIDEBAR_WIDTH: f32 = 280.0;
+const DETAILS_HEIGHT: f32 = 190.0;
+const TERMINAL_HEIGHT: f32 = 220.0;
+
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1240.0, 780.0]),
@@ -187,132 +191,60 @@ impl eframe::App for MmidecyApp {
         let ctx = ui.ctx().clone();
         self.handle_shortcuts(&ctx);
 
-        egui::Panel::top("top_bar").show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Open Folder").clicked() {
-                    self.open_folder_dialog();
-                }
-                if ui
-                    .add_enabled(
-                        self.active_file.is_some() && self.dirty,
-                        egui::Button::new("Save"),
-                    )
-                    .clicked()
-                {
-                    self.save_active_file();
-                }
-                if ui
-                    .add_enabled(self.active_file.is_some(), egui::Button::new("Run"))
-                    .clicked()
-                {
-                    self.run_active_file();
-                }
-                if ui.button("Terminal").clicked() {
-                    self.terminal_open = !self.terminal_open;
-                }
-                if ui.button("Refresh").clicked() {
-                    self.refresh_files();
-                }
-                ui.separator();
-                ui.label(if self.dirty {
-                    format!("{} *", self.active_display_path)
-                } else {
-                    self.active_display_path.clone()
-                });
-            });
-        });
+        self.render_toolbar(ui);
+        ui.separator();
 
-        egui::Panel::bottom("status_bar").show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(&self.status);
-                ui.separator();
-                ui.label("Run: Ctrl/Cmd+Enter");
-                ui.separator();
-                ui.label("Terminal: Ctrl/Cmd+Shift+T");
-            });
-        });
+        let details_height = if self.should_show_details() {
+            DETAILS_HEIGHT
+        } else {
+            0.0
+        };
+        let terminal_height = if self.terminal_open {
+            TERMINAL_HEIGHT
+        } else {
+            0.0
+        };
+        let reserved_height = details_height + terminal_height + 34.0;
+        let main_height = (ui.available_height() - reserved_height).max(260.0);
 
-        egui::Panel::left("file_tree")
-            .resizable(true)
-            .default_size(260.0)
-            .show_inside(ui, |ui| {
-                ui.heading("Files");
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), main_height),
+            egui::Layout::left_to_right(egui::Align::Min),
+            |ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(SIDEBAR_WIDTH, main_height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| self.render_file_overview(ui),
+                );
                 ui.separator();
-                let files = self.files.clone();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for file in files {
-                        let selected = self.active_file.as_ref() == Some(&file.path);
-                        if ui
-                            .selectable_label(selected, file.display_path.clone())
-                            .clicked()
-                        {
-                            self.open_file(file.path, file.display_path);
-                        }
-                    }
-                });
-            });
+                ui.allocate_ui_with_layout(
+                    ui.available_size(),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| self.render_editor(ui),
+                );
+            },
+        );
 
-        egui::Panel::right("inspector")
-            .resizable(true)
-            .default_size(320.0)
-            .show_inside(ui, |ui| {
-                ui.heading("Overview");
-                ui.separator();
-                self.render_inspector(ui);
-            });
-
-        egui::CentralPanel::default().show_inside(ui, |ui| {
-            let response = egui::TextEdit::multiline(&mut self.editor_text)
-                .code_editor()
-                .desired_width(f32::INFINITY)
-                .desired_rows(32)
-                .lock_focus(true)
-                .show(ui);
-            if response.response.changed() {
-                self.dirty = true;
-            }
-        });
+        if self.should_show_details() {
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), DETAILS_HEIGHT),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.render_details(ui),
+            );
+        }
 
         if self.terminal_open {
-            egui::Panel::bottom("terminal")
-                .resizable(true)
-                .default_size(220.0)
-                .show_inside(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Terminal");
-                        if ui.button("Clear").clicked() {
-                            self.terminal_output.clear();
-                        }
-                    });
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut self.terminal_output)
-                                    .font(egui::TextStyle::Monospace)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(7)
-                                    .interactive(false),
-                            );
-                        });
-                    ui.horizontal(|ui| {
-                        let response = ui.add(
-                            egui::TextEdit::singleline(&mut self.terminal_input)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(f32::INFINITY),
-                        );
-                        if response.lost_focus()
-                            && ui.input(|input| input.key_pressed(egui::Key::Enter))
-                        {
-                            self.run_terminal_command();
-                        }
-                        if ui.button("Run").clicked() {
-                            self.run_terminal_command();
-                        }
-                    });
-                });
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), TERMINAL_HEIGHT),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.render_terminal(ui),
+            );
         }
+
+        ui.separator();
+        self.render_status(ui);
     }
 }
 
@@ -334,44 +266,142 @@ impl MmidecyApp {
         }
     }
 
-    fn render_inspector(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Run Active File").clicked() {
-            self.run_active_file();
-        }
-        if !self.run_output.is_empty() {
-            ui.collapsing("Run Output", |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.run_output)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(8)
-                        .interactive(false),
-                );
-            });
-        }
-
-        ui.separator();
-        match self.active_extension().as_deref() {
-            Some("json") => self.render_json_tools(ui),
-            Some("ipynb") => self.render_notebook_preview(ui),
-            Some("csv") | Some("tsv") => self.render_csv_preview(ui),
-            _ => {
-                ui.label("Open JSON, CSV, package, or notebook files for focused tools.");
+    fn render_toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if ui.button("Open Folder").clicked() {
+                self.open_folder_dialog();
             }
-        }
+            if ui
+                .add_enabled(
+                    self.active_file.is_some() && self.dirty,
+                    egui::Button::new("Save"),
+                )
+                .clicked()
+            {
+                self.save_active_file();
+            }
+            if ui
+                .add_enabled(
+                    self.active_file.is_some(),
+                    egui::Button::new("▶").min_size(egui::vec2(34.0, 28.0)),
+                )
+                .on_hover_text("Run active file (Ctrl/Cmd+Enter)")
+                .clicked()
+            {
+                self.run_active_file();
+            }
+            if ui.button("Terminal").clicked() {
+                self.terminal_open = !self.terminal_open;
+            }
+            if ui.button("Refresh").clicked() {
+                self.refresh_files();
+            }
+            ui.separator();
+            ui.label(if self.dirty {
+                format!("{} *", self.active_display_path)
+            } else {
+                self.active_display_path.clone()
+            });
+        });
+    }
 
-        if let Some(file) = &self.active_file {
-            if let Some(overview) = inspect_manifest(file, &self.editor_text) {
-                ui.separator();
-                ui.heading("Package Safety");
-                ui.label("Policy: upgrades must be at least 14 days old.");
-                ui.label(format!("Manifest hash: {}", overview.content_sha256));
-                for warning in overview.warnings {
-                    ui.colored_label(egui::Color32::YELLOW, warning);
+    fn render_file_overview(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(SIDEBAR_WIDTH - 16.0);
+        ui.horizontal(|ui| {
+            ui.heading("Explorer");
+            ui.label(format!("{} files", self.files.len()));
+        });
+        if ui.button("Open Folder").clicked() {
+            self.open_folder_dialog();
+        }
+        if let Some(root) = &self.project_root {
+            ui.small(root.display().to_string());
+        } else {
+            ui.label("Open a folder to show files here.");
+        }
+        ui.separator();
+
+        let files = self.files.clone();
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if files.is_empty() {
+                    ui.label("No files loaded.");
+                    return;
                 }
-                egui::ScrollArea::vertical()
-                    .max_height(180.0)
-                    .show(ui, |ui| {
+                for file in files {
+                    let selected = self.active_file.as_ref() == Some(&file.path);
+                    if ui
+                        .selectable_label(selected, file.display_path.clone())
+                        .clicked()
+                    {
+                        self.open_file(file.path, file.display_path);
+                    }
+                }
+            });
+    }
+
+    fn render_editor(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.strong(&self.active_display_path);
+            if self.dirty {
+                ui.colored_label(egui::Color32::YELLOW, "modified");
+            }
+        });
+        ui.separator();
+
+        let response = ui.add_sized(
+            ui.available_size(),
+            egui::TextEdit::multiline(&mut self.editor_text)
+                .code_editor()
+                .desired_width(f32::INFINITY)
+                .lock_focus(true),
+        );
+        if response.changed() {
+            self.dirty = true;
+        }
+    }
+
+    fn render_details(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Output & Tools");
+            if !self.run_output.is_empty() && ui.button("Clear Output").clicked() {
+                self.run_output.clear();
+            }
+        });
+        ui.separator();
+
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if !self.run_output.is_empty() {
+                    ui.collapsing("Run Output", |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.run_output)
+                                .font(egui::TextStyle::Monospace)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(6)
+                                .interactive(false),
+                        );
+                    });
+                }
+
+                match self.active_extension().as_deref() {
+                    Some("json") => self.render_json_tools(ui),
+                    Some("ipynb") => self.render_notebook_preview(ui),
+                    Some("csv") | Some("tsv") => self.render_csv_preview(ui),
+                    _ => {}
+                }
+
+                if let Some(file) = &self.active_file {
+                    if let Some(overview) = inspect_manifest(file, &self.editor_text) {
+                        ui.separator();
+                        ui.heading("Package Safety");
+                        ui.label("Policy: upgrades must be at least 14 days old.");
+                        ui.label(format!("Manifest hash: {}", overview.content_sha256));
+                        for warning in overview.warnings {
+                            ui.colored_label(egui::Color32::YELLOW, warning);
+                        }
                         for dependency in overview.dependencies {
                             let color = if dependency.pinned {
                                 egui::Color32::LIGHT_GREEN
@@ -386,9 +416,70 @@ impl MmidecyApp {
                                 ),
                             );
                         }
-                    });
+                    }
+                }
+            });
+    }
+
+    fn render_terminal(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Terminal");
+            if ui.button("Clear").clicked() {
+                self.terminal_output.clear();
             }
+        });
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .stick_to_bottom(true)
+            .max_height(150.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.terminal_output)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(7)
+                        .interactive(false),
+                );
+            });
+        ui.horizontal(|ui| {
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.terminal_input)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY),
+            );
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                self.run_terminal_command();
+            }
+            if ui.button("Run").clicked() {
+                self.run_terminal_command();
+            }
+        });
+    }
+
+    fn render_status(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(&self.status);
+            ui.separator();
+            ui.label("Run: Ctrl/Cmd+Enter");
+            ui.separator();
+            ui.label("Terminal: Ctrl/Cmd+Shift+T");
+        });
+    }
+
+    fn should_show_details(&self) -> bool {
+        if !self.run_output.is_empty() {
+            return true;
         }
+        if matches!(
+            self.active_extension().as_deref(),
+            Some("json" | "ipynb" | "csv" | "tsv")
+        ) {
+            return true;
+        }
+        self.active_file
+            .as_ref()
+            .and_then(|file| inspect_manifest(file, &self.editor_text))
+            .is_some()
     }
 
     fn render_json_tools(&mut self, ui: &mut egui::Ui) {
