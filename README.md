@@ -1,67 +1,76 @@
 # mmidecy
 
-mmidecy is a lightweight native IDE written in Rust. The name is a play on
-`mmdmcy`, and the project is intended for an open source GitHub release at
-`mmdmcy/mmidecy`.
+mmidecy is a native desktop IDE for small projects, written in Rust with egui. It opens a project folder, edits text files, runs the active file, and previews data and package files. It is not built on Electron, Tauri or a web view.
 
-The first milestone focuses on the fast daily loop:
 
-- open a project folder
-- edit text files
-- run the active file from a top-right button or `Ctrl/Cmd+Enter`
-- toggle a built-in command terminal with `Ctrl/Cmd+Shift+T`
-- inspect JSON, CSV, notebooks, and package manifests without leaving the app
+## Layout
 
-## Stack
+- `Cargo.toml`, `Cargo.lock`: The Rust workspace and its locked dependencies.
+- `crates/mmidecy-core/`: Runner detection, JSON tools, CSV preview, notebook overview, the package safety policy and the workspace model. It has no UI.
+- `crates/mmidecy-desktop/`: The desktop shell (eframe/egui). It builds the `mmidecy` binary.
+- `docs/architecture.md`: The workspace and its crates.
+- `docs/product-vision.md`: The product goals.
 
-- Rust workspace
-- `eframe`/`egui` for the native desktop UI
-- `mmidecy-core` for runner detection, data previews, and package-safety policy
-- `mmidecy-desktop` for the app shell
 
-The app is intentionally not Electron, not Tauri, and not WebView based.
+## Status
 
-## Run Locally
+| Check                                                | Linux | macOS | Windows |
+|------------------------------------------------------|-------|-------|---------|
+| `cargo fmt --all -- --check`                         | Y     | N     | N       |
+| `cargo test -p mmidecy-core` (9 tests pass)          | Y     | N     | N       |
+| `cargo clippy --workspace --all-targets -- -D warnings` | N  | N     | N       |
+| `cargo run -p mmidecy-desktop` (the app starts)      | N     | N     | N       |
+
+N: not run there. Clippy and the desktop build were not run: they compile eframe and its dependencies, which takes longer than the checks above.
+
+
+## Run
 
 ```sh
 cargo run -p mmidecy-desktop
 ```
 
+It needs Rust 1.85 or newer (edition 2024).
+
+
+## Current features
+
+- A dark native UI, a folder picker and a project file list.
+- A text editor with save.
+- Run recipes for installed local tools: Python, Rust, JavaScript, TypeScript, Go, C, C++, Java, C#, PHP, Ruby, Lua, shell, PowerShell, R, Julia, Make and Jupyter notebooks.
+- A command terminal panel.
+- JSON validation and formatting.
+- CSV preview, with delimiter detection and colours by type.
+- An overview of `.ipynb` notebooks.
+- A package safety overview for Cargo, npm, Python requirements and Go modules.
+- A default upgrade policy: no automatic upgrades, and a 14-day minimum age for a release.
+
+
 ## Checks
 
 ```sh
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-## Current Features
 
-- Native dark UI
-- Folder picker and project file list
-- Text editor with save support
-- One-click run recipes for common installed local tools:
-  Python, Rust, JavaScript, TypeScript, Go, C, C++, Java, C#, PHP, Ruby, Lua,
-  shell, PowerShell, R, Julia, Make, and Jupyter notebooks
-- Built-in command terminal panel
-- JSON validate/format tools
-- CSV preview with delimiter detection and type coloring
-- Notebook overview for `.ipynb` files
-- Package safety overview for Cargo, npm, Python requirements, and Go modules
-- Default package upgrade policy of no auto-upgrades and a 14-day minimum age gate
+## Privacy
 
-## Privacy And Publishing
+Do not commit private notes, local runtime state, credentials, tokens, databases, logs or machine-specific setup. Local agent instructions are ignored through `.gitignore`.
 
-This repository is public-safe by default. Do not commit private notes, local
-runtime state, credentials, tokens, databases, logs, or machine-specific setup.
-Local agent instructions are intentionally ignored through `.gitignore`.
 
-## Roadmap
+## TODO
 
-- Full file tree with folders and search
-- Async runner output so long-running commands do not block the UI
-- Proper PTY-backed terminal
-- Rich syntax highlighting and language-aware editor features
-- Native notebook cell editing and execution through local Jupyter kernels
-- Deeper dependency lockfile and hash-policy support
-- Signed cross-platform release builds
+- A full file tree with folders and search.
+- Long-running commands that do not block the UI.
+- A PTY-backed terminal.
+- Syntax highlighting and language-aware editing.
+- Notebook cell editing and execution through local Jupyter kernels.
+- Lockfile and hash-policy checks for dependencies.
+- Signed release builds for each platform.
+
+
+## License
+
+Dual-licensed under MIT or Apache-2.0, see [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
